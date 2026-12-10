@@ -168,6 +168,7 @@ python "$env:USERPROFILE\.trae-cn\skills\wpg-submit-daily-report\scripts\pms.py"
 - 项目段只传项目行（`dataList` 中带所属项目 `optionList`）返回**项目经理**；任务段只传任务行（`dataList` 仅含任务字段 + `optionList`）返回**任务负责人**。两段要分开调用、各自只带自己的 runDataList，合并传会在任务负责人处返回空。
 - 结果在 `data.linkageDataList[].dataOptions`。
 - 保存时必须把这两个字段按 `dataOptions` 写入明细行，否则草稿缺值；任务负责人联动为空时停止保存并排查任务是否属于该项目。
+- 同时必须写入项目联动返回的 `SAP项目类型`（`1159493912797282305`，文本，如 `JF`）。缺这一项提交会报「无符合条件的出口」（1200372）：`项目工时`/`表计工时` 的出口要求 `SAP项目类型 ∈ JF/YF/GG` 或项目编码包含 `KJHT`，该值不会由保存接口自动带出。
 
 ## 软件产品关联浏览
 
@@ -213,6 +214,7 @@ python "$env:USERPROFILE\.trae-cn\skills\wpg-submit-daily-report\scripts\pms.py"
    - `customParam`：`isCreate`、`requestId`、`isTest`、`nodeId`、`workflowId`、`type:23`、`authStr`、`authSignatureStr`、`identityId`、`identityType:0`
    - `dataDetails` 条目：文本 `{formField:{id},content}`；下拉/EBuilder `{formField:{id},dataOptions:[{optionId,content}]}`；多行文本 `{dataText:{content,richContent}}`；明细行再加 `subForm:{id}` 与 `dataIndex`（行号从 1 开始）
    - 每个项目日报明细行必须带任务负责人、项目经理的 `dataOptions`
+   - 每个项目日报明细行必须带项目联动得到的 `SAP项目类型`（文本，如 `JF`）
    - 不要传 `REQ_REQUEST_NAME`
 3. `POST /api/workflow/core/flow/create`，请求体为 customParam 字段平铺，另加 `dataId`（saveFormData 返回的 `data.id`）、`recordId`、`saveFormTime`（返回的 `logDate`）。成功返回 `requestId`、`requestName`、`resultType`。
 4. 校验：`loadBaseParam` 带 `requestId`、`isCreate:0`，`commonParam.isDraft=true`、`userCurrentNodeName=发起节点`。
@@ -232,7 +234,7 @@ Web 端的校验弹窗来自服务端节点字段规则，共 7 条：项目/运
 
 提交前必须本地逐项自检，并把结果列给用户：
 
-1. 必填字段是否齐全：按模板对应的明细表核对（项目日报：工时类型、所属项目、所属任务、工时、今日完成情况、任务负责人、项目经理；明日计划：具体任务、预期目标）。
+1. 必填字段是否齐全：按模板对应的明细表核对（项目日报：工时类型、所属项目、所属任务、工时、今日完成情况、任务负责人、项目经理、SAP项目类型；明日计划：具体任务、预期目标）。
 2. 每行工时 > 0。
 3. 合计工时 = 8（不足 8 提醒用户，超过 8 直接拦下）。
 4. 同一填写日期 + 同一项目是否已有工时数据（查我的日报）；有则先处理旧数据，不要硬提交。
@@ -247,8 +249,8 @@ Web 端的校验弹窗来自服务端节点字段规则，共 7 条：项目/运
 **提交前必须补齐填写人**：主表字段 `1138700094966972418`「填写人」不会自动写入，缺了节点校验能过，但提交后的附加操作「日报内容插入任务评论」会报 `操作者不存在，操作者ID：`。写入格式：
 
 ```json
-{"formField": {"id": "1138700094966972418"}, "content": "<填写人姓名>",
- "dataOptions": [{"optionId": "<填写人员工ID>", "content": "<填写人姓名>"}]}
+{"formField": {"id": "1138700094966972418"}, "content": "陈豪",
+ "dataOptions": [{"optionId": "1142066606270261224", "content": "陈豪"}]}
 ```
 
 成功返回 `status:true`、`resultType:"SUCCESS_READ_PATH_CONFIG"`、`canFlowToNextNode:true` 与 `nextNodeInfoList`；无需再调额外接口，`loadBaseParam(isCreate:0)` 可见 `isDraft=false` 且节点已流转（工时日报下一节点为「任务负责人审批」）。
