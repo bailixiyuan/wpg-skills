@@ -225,7 +225,8 @@ python "$env:USERPROFILE\.trae-cn\skills\wpg-submit-daily-report\scripts\pms.py"
 
 - 身份参数从 `loadBaseParam`（isCreate:0 + requestId）取。
 - 校验只能用 `loadBaseParam` 返回的 `authInfo.isDelete` / `verifyRight:"REQUEST_DELETED"` 或草稿列表；删除后 `getFormDataAndLayout` 仍可能读到表单快照，不能拿它判断是否删除。
-- `authInfo.isDelete=false` 时接口删不了（常见于提交失败/被锁的草稿）；此时打开 `https://pms.shwpg.com/blog/link/1161175607232020483/workflow/flowpage/view/<requestId>`，点「删除」并在「信息确认」弹窗点确定。
+- `authInfo.isDelete=false` 时接口通常删不了（常见于已提交/被锁的记录）；但自己的未提交草稿仍可能删除成功（实测 `isDelete=false` 也返回 `SUCCESS_CLOSE_CURRENT_PAGE`），先试接口，失败再打开 `https://pms.shwpg.com/blog/link/1161175607232020483/workflow/flowpage/view/<requestId>`，点「删除」并在「信息确认」弹窗点确定。
+- **删除流程请求不会清掉当天已保存/已提交的工时数据**。同一天同一项目要重新提交时，先查当天日报确认没有记录；否则新草稿必报「节点字段校验规则不合规」（1200365）。
 - 删除不可逆，只能删自己创建的测试草稿或用户明确要求删除的记录。
 
 ## 提交前自检
@@ -244,6 +245,8 @@ Web 端的校验弹窗来自服务端节点字段规则，共 7 条：项目/运
 
 ## 提交
 
+**严禁在排错、验证或演示时调用提交接口**：`flow/submit` 是真实提交，会先保存并生成当日工时数据；即使返回校验失败，也可能已经留下工时记录，导致后续新草稿提交报「节点字段校验规则不合规」（1200365）。诊断提交问题只用只读接口（`loadBaseParam`、`getFormDataAndLayout`、`getFormLayout`），只有用户明确确认后才能提交。
+
 `POST /api/workflow/core/flow/submit?requestId=<id>`，请求体是 `loadBaseParam` 返回的 `commonParam` 平铺后加 `clientType:1`（不要额外造字段）。
 
 **提交前必须补齐填写人**：主表字段 `1138700094966972418`「填写人」不会自动写入，缺了节点校验能过，但提交后的附加操作「日报内容插入任务评论」会报 `操作者不存在，操作者ID：`。写入格式：
@@ -255,7 +258,7 @@ Web 端的校验弹窗来自服务端节点字段规则，共 7 条：项目/运
 
 成功返回 `status:true`、`resultType:"SUCCESS_READ_PATH_CONFIG"`、`canFlowToNextNode:true` 与 `nextNodeInfoList`；无需再调额外接口，`loadBaseParam(isCreate:0)` 可见 `isDraft=false` 且节点已流转（工时日报下一节点为「任务负责人审批」）。
 
-- 「节点字段校验规则不合规，流程提交失败」（1200365）：同一 `填写日期` 已存在该项目工时数据会触发，换到当天无数据的日期即可通过；与交付类型、填写人无关。
+- 「节点字段校验规则不合规，流程提交失败」（1200365）：同一 `填写日期` 已存在该项目工时数据会触发。先查当天日报确认是否已有提交记录（含之前误提交或提交失败留下的记录），让用户确认保留还是撤回；确认没有数据后再重试，不要直接重建草稿反复提交。与交付类型、填写人无关。
 - 纯接口提交成功后，草稿页的删除权限会变成 false（服务端锁），只能在表单页操作。
 
 ## 查询我的日报（只读）
