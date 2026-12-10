@@ -4,6 +4,8 @@ WPG 内部效率技能包（TRAE / Claude Skills）。一句话交付：提 Jira
 
 ![技能海报](assets/poster.png)
 
+> 海报源文件：[docs/poster.html](docs/poster.html)（可改文案后重新导出），设计说明：[docs/design-philosophy.md](docs/design-philosophy.md)
+
 ## 包含技能
 
 | 技能 | 用途 | 典型说法 |
