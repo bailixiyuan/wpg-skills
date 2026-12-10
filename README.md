@@ -20,7 +20,7 @@ WPG 内部效率技能包（TRAE / Claude Skills）。一句话交付：提 Jira
 Windows PowerShell：
 
 ```powershell
-git clone https://github.com/<你的账号>/wpg-skills.git
+git clone https://github.com/bailixiyuan/wpg-skills.git
 cd wpg-skills
 .\install.ps1
 ```
@@ -30,7 +30,7 @@ cd wpg-skills
 macOS / Linux：
 
 ```bash
-git clone https://github.com/<你的账号>/wpg-skills.git
+git clone https://github.com/bailixiyuan/wpg-skills.git
 mkdir -p ~/.trae-cn/skills
 cp -r wpg-skills/wpg-* ~/.trae-cn/skills/
 ```
