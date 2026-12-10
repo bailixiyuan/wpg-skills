@@ -44,8 +44,7 @@ cp -r wpg-skills/wpg-* ~/.trae-cn/skills/
 ## 环境要求
 
 - Python 3.9+
-- `wpg-deploy-paas` 需要额外安装依赖：`pip install cryptography`
-- 其余脚本只用 Python 标准库
+- 所有脚本只用 Python 标准库，无需 `pip install` 任何依赖
 
 ## 首次登录
 

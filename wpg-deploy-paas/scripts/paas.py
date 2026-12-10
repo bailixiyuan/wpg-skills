@@ -88,14 +88,41 @@ def as_rows(resp):
 
 # ---------- 登录 ----------
 
+def _der_read(data, pos):
+    """读取一个 DER TLV，返回 (tag, value, 下一位置)。"""
+    tag = data[pos]
+    n = data[pos + 1]
+    pos += 2
+    if n & 0x80:
+        cnt = n & 0x7F
+        n = int.from_bytes(data[pos:pos + cnt], 'big')
+        pos += cnt
+    return tag, data[pos:pos + n], pos + n
+
+
+def _rsa_public_key(der):
+    """从 SubjectPublicKeyInfo DER 中取出 (n, e)。"""
+    _, spki, _ = _der_read(der, 0)
+    _, _, pos = _der_read(spki, 0)          # AlgorithmIdentifier
+    _, bits, _ = _der_read(spki, pos)       # BIT STRING
+    _, rsa, _ = _der_read(bits[1:], 0)      # 跳过 unused bits 标志
+    _, n_bytes, pos = _der_read(rsa, 0)
+    _, e_bytes, _ = _der_read(rsa, pos)
+    return int.from_bytes(n_bytes, 'big'), int.from_bytes(e_bytes, 'big')
+
+
 def rsa_encrypt(text, der_b64):
-    try:
-        from cryptography.hazmat.primitives import serialization
-        from cryptography.hazmat.primitives.asymmetric import padding
-    except ImportError:
-        sys.exit('缺少依赖：pip install cryptography')
-    key = serialization.load_der_public_key(base64.b64decode(der_b64))
-    return base64.b64encode(key.encrypt(text.encode('utf-8'), padding.PKCS1v15())).decode()
+    """PKCS#1 v1.5 加密，纯标准库实现，不依赖第三方包。"""
+    n, e = _rsa_public_key(base64.b64decode(der_b64))
+    k = (n.bit_length() + 7) // 8
+    msg = text.encode('utf-8')
+    if len(msg) > k - 11:
+        sys.exit('RSA 加密失败：明文过长')
+    ps = bytearray()
+    while len(ps) < k - 3 - len(msg):
+        ps += bytes(b for b in os.urandom(16) if b)  # 填充字节不能为 0
+    em = b'\x00\x02' + bytes(ps[:k - 3 - len(msg)]) + b'\x00' + msg
+    return base64.b64encode(pow(int.from_bytes(em, 'big'), e, n).to_bytes(k, 'big')).decode()
 
 
 def do_login(user, passwd):
@@ -471,6 +498,33 @@ def cmd_login(_args):
     login()
 
 
+def cmd_selftest(_args):
+    """用内置小素数密钥验证 DER 解析与 PKCS#1 v1.5 往返，不需要联网。"""
+    import math
+
+    def der(tag, val):
+        n = len(val)
+        if n < 128:
+            return bytes([tag, n]) + val
+        b = n.to_bytes((n.bit_length() + 7) // 8, 'big')
+        return bytes([tag, 0x80 | len(b)]) + b + val
+
+    def der_int(v):
+        b = v.to_bytes((v.bit_length() + 7) // 8 or 1, 'big')
+        return der(0x02, b'\x00' + b if b[0] & 0x80 else b)
+
+    p, q = (1 << 127) - 1, (1 << 89) - 1  # 两个梅森素数
+    n, e = p * q, 65537
+    d = pow(e, -1, (p - 1) * (q - 1) // math.gcd(p - 1, q - 1))
+    oid = bytes.fromhex('2a864886f70d010101')
+    spki = der(0x30, der(0x30, der(0x06, oid) + der(0x05, b''))
+               + der(0x03, b'\x00' + der(0x30, der_int(n) + der_int(e))))
+    ct = base64.b64decode(rsa_encrypt('wpg', base64.b64encode(spki).decode()))
+    em = pow(int.from_bytes(ct, 'big'), d, n).to_bytes(len(ct), 'big')
+    assert em.startswith(b'\x00\x02') and em.endswith(b'\x00wpg'), 'RSA 自检失败'
+    print('SELFTEST_OK')
+
+
 def cmd_plans(args):
     plans = all_plans()
     kw = (args.keyword or '').lower()
@@ -591,6 +645,7 @@ def main():
 
     sub.add_parser('status').set_defaults(func=cmd_status)
     sub.add_parser('login').set_defaults(func=cmd_login)
+    sub.add_parser('selftest', help='验证纯标准库 RSA 实现，无需联网').set_defaults(func=cmd_selftest)
 
     sp = sub.add_parser('plans', help='列出环境/项目')
     sp.add_argument('--keyword', default='')

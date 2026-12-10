@@ -5,13 +5,12 @@ description: WPG PaaS 平台一句话发版：查流水线、打包镜像、等�
 
 # WPG PaaS 一句话发版
 
-平台：`http://10.10.102.68:8877/wpg_paas/`。脚本：`scripts/paas.py`（依赖 `cryptography`）。
+平台：`http://10.10.102.68:8877/wpg_paas/`。脚本：`scripts/paas.py`（纯标准库，无第三方依赖）。
 
 ## 安装
 
 1. 把本目录解压到 `%USERPROFILE%\.trae-cn\skills\wpg-deploy-paas\`（即 `~/.trae-cn/skills/`）。
-2. `pip install cryptography`。
-3. 首次使用运行 `login`，在浏览器页面填自己的平台账号密码（不会保存到本 skill 目录）。
+2. 首次使用运行 `login`，在浏览器页面填自己的平台账号密码（不会保存到本 skill 目录）。
 
 ## 前置：登录检查
 
