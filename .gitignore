@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+# 凭据文件绝不入库
+.wpg-*.json
+*.token
