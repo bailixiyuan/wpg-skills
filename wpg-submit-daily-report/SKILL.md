@@ -60,8 +60,8 @@ python "$env:USERPROFILE\.trae-cn\skills\wpg-submit-daily-report\scripts\pms.py"
 - 不同模板/项目展开的表不同，必填字段也不同；提交前按当前模板对应的明细表校验。
 - 明日工作计划必填：`具体任务`（`1183252885827264516`）和 `预期目标`（`1183252885827264517`）**两个字段都是必填**，每行都要有值，不能留空；任一项没给就停下来问用户，不得省略或编造。
 - 有些字段只能从下拉（项目、任务、交付类型、软件产品、工时类型等）里选，取值必须来自真实选项；不知道填什么、或有多个候选、或下拉为空时，**询问用户，不要猜**。任何必填信息缺失都要询问用户，不得编造。
-- 默认流程：先保存为草稿，返回预览链接 `https://pms.shwpg.com/blog/link/1161175607232020483/workflow/flowpage/view/<requestId>`，然后询问用户是否提交。
-- 用户确认提交后，直接提交已保存的草稿（`flow/submit`），不要重新保存草稿；用户一开始就明确说“提交”时，也按此流程保存后提交或直接提交。
+- **默认且必须的第一步是存草稿**：保存为草稿并返回预览链接 `https://pms.shwpg.com/blog/link/1161175607232020483/workflow/flowpage/view/<requestId>`，然后询问用户是否提交。任何情况下都先存草稿，没存草稿不得提交。
+- 只有用户明确说“提交”后才执行 `flow/submit`，直接提交已保存的草稿，不要重新保存。用户没明确要求提交时，只存草稿并等待确认，**严禁自行提交**；用户一开始就说“提交”时，也先存草稿再提交。
 - 不要擅自修改或删除已有业务数据。
 
 ### 模板对应的明细表与必填项
@@ -197,7 +197,7 @@ python "$env:USERPROFILE\.trae-cn\skills\wpg-submit-daily-report\scripts\pms.py"
 5. **保存表单**：`saveFormData`（`isCreate:1` 新建，`dataStatus:"temporary"`），拿回 `data.id` / `logDate`。
 6. **创建流程草稿**：`flow/create`，customParam 平铺 + `dataId` + `recordId` + `saveFormTime`。
 7. **校验**：`loadBaseParam`（`isCreate:0` + `requestId`）确认 `isDraft=true`、`userCurrentNodeName=发起节点`。
-8. **提交**：保存草稿并给出预览链接后询问用户；用户确认提交时，直接对已保存草稿执行 `flow/submit`，不再重复保存。提交前按「提交前自检」核对。
+8. **存草稿（默认到此为止）**：保存草稿并给出预览链接，然后询问是否提交；只有用户明确确认后才执行 `flow/submit`。提交前按「提交前自检」核对。
 
 **关键约束**：
 
@@ -245,7 +245,7 @@ Web 端的校验弹窗来自服务端节点字段规则，共 7 条：项目/运
 
 ## 提交
 
-**严禁在排错、验证或演示时调用提交接口**：`flow/submit` 是真实提交，会先保存并生成当日工时数据；即使返回校验失败，也可能已经留下工时记录，导致后续新草稿提交报「节点字段校验规则不合规」（1200365）。诊断提交问题只用只读接口（`loadBaseParam`、`getFormDataAndLayout`、`getFormLayout`），只有用户明确确认后才能提交。
+**默认只存草稿**。严禁在排错、验证、演示或用户未明确要求时调用提交接口：`flow/submit` 是真实提交，会先保存并生成当日工时数据；即使返回校验失败，也可能已经留下工时记录，导致后续新草稿提交报「节点字段校验规则不合规」（1200365）。诊断提交问题只用只读接口（`loadBaseParam`、`getFormDataAndLayout`、`getFormLayout`），只有用户明确确认后才能提交。
 
 `POST /api/workflow/core/flow/submit?requestId=<id>`，请求体是 `loadBaseParam` 返回的 `commonParam` 平铺后加 `clientType:1`（不要额外造字段）。
 
