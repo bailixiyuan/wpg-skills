@@ -63,22 +63,33 @@ python "$env:USERPROFILE\.trae-cn\skills\wpg-create-jira\scripts\jira.py" status
 
 ## 流程
 
-1. 收集用户给的：项目（没说就用上次的或问）、问题类型（默认任务）、概要、负责人（username 或中文名，需先转 username）、描述。
-2. 查必填字段和可选值：
+1. **先确定项目：匹配不上就给出具体候选让用户选，不要让用户凭记忆提供**：
+   - 用户给的项目名/key 能唯一匹配：直接用。
+   - 用户没给项目、项目找不到、或匹配到多个候选：先跑 `projects`，按关键词模糊过滤后给出 2-4 个具体候选（项目 key + 项目名）。agent 环境用 AskUserQuestion 让用户点选，终端环境给编号列表；只有完全没有候选时才让用户补充关键词。
+2. **项目确认后列出该项目 Epic，让用户选**：
+   - 先查 Epic：
+     ```powershell
+     python ...jira.py search --jql "project = <KEY> AND issuetype = Epic ORDER BY key ASC" --max 100
+     ```
+   - 把 Epic key + 名称作为候选项（AskUserQuestion 或编号列表）让用户选，同时提供「不挂 Epic」选项；只有用户明确选不挂才建普通工单。
+   - 用户只报了 Epic 名称但查不到：优先从用户最近使用的项目、同名/相关项目的 Epic 中筛出候选让用户选；仍无候选时才让用户补充项目或 Epic key，不要跨项目穷举。
+   - 挂 Epic：create 不支持 Epic Link 字段（不在 create meta），创建成功后用 `PUT /rest/api/2/issue/<KEY>` 设置 `{"fields":{"customfield_10100":"<EPIC_KEY>"}}`（字段 id 以同项目已有工单为准）。
+3. 收集概要、问题类型（按项目 `meta` 的可选类型选，有「任务」用任务，没有就用「故事」）、负责人（username 或中文名，需先转 username）、描述。
+4. 查必填字段和可选值：
    ```powershell
    python "$env:USERPROFILE\.trae-cn\skills\wpg-create-jira\scripts\jira.py" meta XS260727 --type 任务
    ```
-3. 先 dry-run 检查 payload，确认无误再正式创建：
+5. 先 dry-run 检查 payload，确认无误再正式创建：
    ```powershell
    python ...jira.py create --project XS260727 --type 任务 --summary "标题" --desc "描述" --assignee <username> --dry-run
    python ...jira.py create --project XS260727 --type 任务 --summary "标题" --desc "描述" --assignee <username>
    ```
-4. 缺必填字段时：终端里会逐项交互提问（有可选值的列编号，多选可用 `1,3`）；AI 在非交互环境执行时会返回"缺少必填字段：xxx"，此时由 agent 在对话里问用户，再用 `--field` 补齐重跑。
-5. 用户提供了图片、截图或文件时，创建后立即上传（可多个）：
+6. 缺必填字段时：终端里会逐项交互提问（有可选值的列编号，多选可用 `1,3`）；agent 环境先用 `meta` 的 `allowedValues` 生成候选项，用 AskUserQuestion 或编号列表让用户点选（2-4 个，必要时分批），不要让用户凭记忆填，再用 `--field` 补齐重跑。
+7. 用户提供了图片、截图或文件时，创建后立即上传（可多个）：
    ```powershell
    python ...jira.py attach DDRJYY-369 "C:\path\a.png" "C:\path\b.pdf"
    ```
-6. 把返回的 `CREATED XS260727-7 http://.../browse/XS260727-7` 链接回给用户，并列出实际填入的字段和已上传附件。
+8. 把返回的 `CREATED XS260727-7 http://.../browse/XS260727-7` 链接回给用户，并列出实际填入的字段和已上传附件。
 
 ## 关键参数
 
