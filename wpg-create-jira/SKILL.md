@@ -79,17 +79,21 @@ python "$env:USERPROFILE\.trae-cn\skills\wpg-create-jira\scripts\jira.py" status
    ```powershell
    python "$env:USERPROFILE\.trae-cn\skills\wpg-create-jira\scripts\jira.py" meta XS260727 --type 任务
    ```
-5. 先 dry-run 检查 payload，确认无误再正式创建：
+5. 检查当前用户是否有该项目默认值（`~/.wpg-jira-defaults.json`）：
+   - 有：把默认字段列给用户，询问"是否按这些默认值提交？"；用户同意才在命令里加 `--use-defaults`，不同意就按实际字段用 `--field` 传。
+   - 无：直接按必填字段收集值。
+   - 默认值只属于当前用户，不随 skill 分享，也不要写回 skill 目录。
+6. 先 dry-run 检查 payload，确认无误再正式创建：
    ```powershell
-   python ...jira.py create --project XS260727 --type 任务 --summary "标题" --desc "描述" --assignee <username> --dry-run
-   python ...jira.py create --project XS260727 --type 任务 --summary "标题" --desc "描述" --assignee <username>
+   python ...jira.py create --project XS260727 --type 任务 --summary "标题" --desc "描述" --assignee <username> --use-defaults --dry-run
+   python ...jira.py create --project XS260727 --type 任务 --summary "标题" --desc "描述" --assignee <username> --use-defaults
    ```
-6. 缺必填字段时：终端里会逐项交互提问（有可选值的列编号，多选可用 `1,3`）；agent 环境先用 `meta` 的 `allowedValues` 生成候选项，用 AskUserQuestion 或编号列表让用户点选（2-4 个，必要时分批），不要让用户凭记忆填，再用 `--field` 补齐重跑。
-7. 用户提供了图片、截图或文件时，创建后立即上传（可多个）：
+7. 缺必填字段时：终端里会逐项交互提问（有可选值的列编号，多选可用 `1,3`）；agent 环境先用 `meta` 的 `allowedValues` 生成候选项，用 AskUserQuestion 或编号列表让用户点选（2-4 个，必要时分批），不要让用户凭记忆填，再用 `--field` 补齐重跑。
+8. 用户提供了图片、截图或文件时，创建后立即上传（可多个）：
    ```powershell
    python ...jira.py attach DDRJYY-369 "C:\path\a.png" "C:\path\b.pdf"
    ```
-8. 把返回的 `CREATED XS260727-7 http://.../browse/XS260727-7` 链接回给用户，并列出实际填入的字段和已上传附件。
+9. 把返回的 `CREATED XS260727-7 http://.../browse/XS260727-7` 链接回给用户，并列出实际填入的字段和已上传附件。
 
 ## 关键参数
 
@@ -105,13 +109,29 @@ python "$env:USERPROFILE\.trae-cn\skills\wpg-create-jira\scripts\jira.py" status
   取 `name` 字段，不要猜。
 - 日期字段支持 `today`；需要指定日期用 `--field "计划开始时间=2026-12-05" --field "计划结束时间=2026-12-20"`。用户明确给了时间就不要用默认值。
 
-## 项目默认值
+## 用户默认值
 
-`defaults.json` 按项目 key 存常用字段，脚本只在字段必填且未显式传值时兜底。当前已配置：
+默认值按当前用户存放在 `~/.wpg-jira-defaults.json`，不放在 skill 目录，避免分享给同事时带上个人配置。脚本只有显式传 `--use-defaults` 时才应用。
 
-- `XS260727`（新乡首创改造调度系统三期项目）：任务类型=后端，产品=调度系统3.0+，事业部=管网调度事业部，计划起止=今天，工作量=1 天。
+格式：
 
-新项目第一次创建前必须跑 `meta` 确认必填项和可选值，不要猜。
+```json
+{
+  "XS260727": {
+    "issuetype": "任务",
+    "fields": {
+      "任务类型": "后端",
+      "所属产品": "调度系统3.0+",
+      "所属事业部": "管网调度事业部",
+      "计划开始时间": "today",
+      "计划结束时间": "today",
+      "工作量（天）": 1
+    }
+  }
+}
+```
+
+创建前先读该文件，把项目默认值展示给用户并询问是否使用；同意才加 `--use-defaults`，不同意则逐项用 `--field` 指定。新项目第一次创建前必须跑 `meta` 确认必填项和可选值，不要猜。
 
 ## 注意
 

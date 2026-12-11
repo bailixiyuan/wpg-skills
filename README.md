@@ -63,7 +63,7 @@ cp -r wpg-skills/wpg-* ~/.trae-cn/skills/
 
 - 技能指向 WPG 内网系统（Jira / PaaS / Jenkins / PMS / OA），**仅 WPG 内网环境可用**。
 - 发版、提工单、提交日报都是写操作，执行前技能会先确认关键信息，不会自行猜测项目、分支或工时。
-- `wpg-create-jira/defaults.json` 里的项目默认值按公司项目配置，换项目请自行补充。
+- `wpg-create-jira` 的项目默认值按当前用户存放在 `~/.wpg-jira-defaults.json`，创建前会询问是否使用；个人默认值不会随仓库分享。
 
 ## 目录结构
 
@@ -73,7 +73,6 @@ wpg-skills/
 ├── install.ps1
 ├── wpg-create-jira/
 │   ├── SKILL.md
-│   ├── defaults.json
 │   ├── install.ps1
 │   └── scripts/jira.py
 ├── wpg-deploy-paas/

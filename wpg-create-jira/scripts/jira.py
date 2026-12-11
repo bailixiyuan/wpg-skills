@@ -17,7 +17,7 @@ from datetime import date
 
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG_PATH = os.path.join(os.path.expanduser('~'), '.wpg-jira.json')
-DEFAULTS_PATH = os.path.join(SKILL_DIR, 'defaults.json')
+USER_DEFAULTS_PATH = os.path.join(os.path.expanduser('~'), '.wpg-jira-defaults.json')
 DEFAULT_BASE = 'http://jira.cloud4water.com'
 
 CONFIG = None
@@ -394,9 +394,9 @@ def coerce(field, raw):
 
 
 def load_defaults(project):
-    if not os.path.exists(DEFAULTS_PATH):
+    if not os.path.exists(USER_DEFAULTS_PATH):
         return {}
-    with open(DEFAULTS_PATH, encoding='utf-8') as f:
+    with open(USER_DEFAULTS_PATH, encoding='utf-8') as f:
         return (json.load(f).get(project) or {})
 
 
@@ -452,7 +452,7 @@ def cmd_create(args):
         name, value = item.split('=', 1)
         fields_spec[name.strip()] = value.strip()
 
-    defaults = load_defaults(args.project)
+    defaults = load_defaults(args.project) if args.use_defaults else {}
     type_name = args.type or defaults.get('issuetype') or '任务'
     itype = pick_type(args.project, type_name)
     all_fields = itype['fields']  # fieldId -> field
@@ -628,11 +628,12 @@ def main():
 
     p = sub.add_parser('create', help='创建工单')
     p.add_argument('--project', required=True)
-    p.add_argument('--type', help='问题类型，默认取 defaults.json 或「任务」')
+    p.add_argument('--type', help='问题类型；省略则按「任务」创建')
     p.add_argument('--summary', required=True)
     p.add_argument('--desc')
     p.add_argument('--assignee', help='Jira username')
     p.add_argument('--field', action='append', help='字段名=值，可重复')
+    p.add_argument('--use-defaults', action='store_true', help='使用当前用户 ~/.wpg-jira-defaults.json 中该项目的默认值（需先征得用户同意）')
     p.add_argument('--dry-run', action='store_true')
     p.set_defaults(func=cmd_create)
 
