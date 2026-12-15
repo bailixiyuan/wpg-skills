@@ -194,14 +194,15 @@ python "$env:USERPROFILE\.trae-cn\skills\wpg-submit-daily-report\scripts\pms.py"
 2. **取动态选项**：`pms.py templates` 取模板与工时类型；按所选模板确定明细表 subFormId。
 3. **确定项目与任务**：先用 `complete/ebuilder` 搜所属项目，把命中的全部项目候选列给用户确认（不要默认取第一个，也不要沿用手工记忆里的项目）；再以确认后的项目为上下文查任务下拉（`searchValue` 为空，dataDetails 用 formData 写法），把该项目真实任务候选列给用户选。用户说的项目/任务对不上或不在下拉里就停下来问。
 4. **联动取负责人 + 判断交付类型**：`executeFdLinkage` 分两段跑（项目段→项目经理、任务段→任务负责人），每个明细行都要带负责人。交付类型按项目信息规则判断后仍要**列出 9 个选项让用户确认**（尤其项目名与映射冲突、或用户没提及时），不得沿用其他项目/上次的选择。再按 `合同产品类型`（纯软件/软硬件集成）判断软件产品是否必填，必填就按「软件产品关联浏览」用该项目+确认后的交付类型查列表，把真实候选列给用户选，两行都写。
-5. **保存表单**：`saveFormData`（`isCreate:1` 新建，`dataStatus:"temporary"`），拿回 `data.id` / `logDate`。
-6. **创建流程草稿**：`flow/create`，customParam 平铺 + `dataId` + `recordId` + `saveFormTime`。
+5. **保存表单**：当天已有草稿时**先在原草稿上更新**（见「修改已有同日草稿」），没有再用 `saveFormData`（`isCreate:1` 新建，`dataStatus:"temporary"`），拿回 `data.id` / `logDate`。
+6. **创建流程草稿**：`flow/create`，customParam 平铺 + `dataId` + `recordId` + `saveFormTime`；只有新建时才调，更新已有草稿不调。务必打印**顶层** `requestId`。
 7. **校验**：`loadBaseParam`（`isCreate:0` + `requestId`）确认 `isDraft=true`、`userCurrentNodeName=发起节点`。
 8. **存草稿（默认到此为止）**：保存草稿并给出预览链接，然后询问是否提交；只有用户明确确认后才执行 `flow/submit`。提交前按「提交前自检」核对。
 
 **关键约束**：
 
-- 每次都用 `isCreate:1` 新建草稿，不能用 `isCreate:0` + 已有 `dataId` 更新，会报 `SAVE 500 您已失去流程操作权限`。要改内容就新建一份并删除旧草稿。
+- **同一天只保留一份草稿**。改内容时先在原草稿上更新：`loadBaseParam`（`isCreate:0` + `requestId`）取 `auth*` 参数，再调 `saveFormData`，`customParam.isCreate=false`、`customParam.requestId` 传原单号、`formData.id` 传原 `dataId`，其余结构同新建（实测返回 200 并能正常保存）。只有更新失败时才删除旧草稿（`flow/delete`）后新建，禁止让同日草稿堆成多份。
+- 首次创建仍用 `isCreate:1`：`loadBaseParam(isCreate:1)` 分配的 `requestId` 与随后 `saveFormData` 返回的 `dataId` 紧邻（`dataId = requestId + 1`），`flow/create` 会返回同一个 `requestId`；务必打印 `flow/create` **顶层**的 `requestId`（不在 `data` 里），否则拿不到预览链接。
 - `dataDetails` 不要传 `REQ_REQUEST_NAME`（字符串 id 触发 JSON parse error），标题由服务端生成。
 - 明细行 `dataIndex` 从 1 开始，文本/下拉/多行文本条目结构不同，见「保存草稿」。
 
@@ -219,6 +220,16 @@ python "$env:USERPROFILE\.trae-cn\skills\wpg-submit-daily-report\scripts\pms.py"
 3. `POST /api/workflow/core/flow/create`，请求体为 customParam 字段平铺，另加 `dataId`（saveFormData 返回的 `data.id`）、`recordId`、`saveFormTime`（返回的 `logDate`）。成功返回 `requestId`、`requestName`、`resultType`。
 4. 校验：`loadBaseParam` 带 `requestId`、`isCreate:0`，`commonParam.isDraft=true`、`userCurrentNodeName=发起节点`。
 
+### 修改已有同日草稿（优先走这条）
+
+用户改内容、换项目时不要新建草稿，直接在当天原草稿上覆盖：
+
+1. `loadBaseParam`（`{"workflowId":"1329383749484216324","isCreate":0,"requestId":"<原单号>"}`）取 `userCurrentNodeId`、`authStr`、`authSignatureStr`、`identityId`。
+2. `saveFormData`，请求结构与新建一致，只改三处：`formData.id` 传原 `dataId`、`customParam.isCreate=false`、`customParam.requestId` 传原单号。实测返回 200 且数据正常覆盖。
+3. 更新后不要再调 `flow/create`，预览链接仍是原 `requestId`。
+4. 更新报错或单号已失效时，才 `flow/delete` 旧草稿再按新建流程重建，**删完立即建好**，不能让同日草稿堆成多份。
+5. 想覆盖同一草稿内的明细行，直接整表重传全部 `dataDetails`（原行数据可先用 `getFormDataAndLayout`（`formId` + `module:"workflow"` + `dataId`）读回核对），不要只传改动字段。
+
 ## 删除
 
 `POST /api/workflow/core/flow/delete?<query>`，参数放 **query string**：`requestIds`、`requestId`、`workflowId`、`nodeId`、`authStr`、`authSignatureStr`、`identityId`、`identityType:0`、`deleteType:0`、`isMonitor:false`、`isValideSubReq:true`、`requestLevel:0`、`secLevel:0`、`secValidity`、`needWfBack:true`、`confirmSecondSubmit:false`、`isCreate:0`。
@@ -227,7 +238,24 @@ python "$env:USERPROFILE\.trae-cn\skills\wpg-submit-daily-report\scripts\pms.py"
 - 校验只能用 `loadBaseParam` 返回的 `authInfo.isDelete` / `verifyRight:"REQUEST_DELETED"` 或草稿列表；删除后 `getFormDataAndLayout` 仍可能读到表单快照，不能拿它判断是否删除。
 - `authInfo.isDelete=false` 时接口通常删不了（常见于已提交/被锁的记录）；但自己的未提交草稿仍可能删除成功（实测 `isDelete=false` 也返回 `SUCCESS_CLOSE_CURRENT_PAGE`），先试接口，失败再打开 `https://pms.shwpg.com/blog/link/1161175607232020483/workflow/flowpage/view/<requestId>`，点「删除」并在「信息确认」弹窗点确定。
 - **删除流程请求不会清掉当天已保存/已提交的工时数据**。同一天同一项目要重新提交时，先查当天日报确认没有记录；否则新草稿必报「节点字段校验规则不合规」（1200365）。
-- 删除不可逆，只能删自己创建的测试草稿或用户明确要求删除的记录。
+- 删除不可逆，只能删自己创建的测试草稿或用户明确要求删除的记录。**删除仅用于「改不动原草稿」或用户要求重建**，删完必须立刻新建一份，保证同一天只有一份草稿。
+
+### 同日多份草稿的复盘（必须避免）
+
+- 症状：同一天出现 3 份「<填写人> - <日期> -日报」草稿。
+- 原因：`flow/create` 的单号在响应**顶层**（`{"status":true,"requestId":"..."}`），不在 `data` 里；只读 `data.requestId` 会拿到空值，误判创建失败后重试，每重试一次多一份草稿。
+- 正确做法：`flow/create` 后先取 `data.requestId or 顶层 requestId` 再判断结果；失败重试时**先删旧草稿**再新建；改内容一律走「修改已有同日草稿」，不新建。
+
+### 查询草稿列表（清理多份草稿用）
+
+`POST /api/workflow/list/data/getDraftListData`（实测可用，普通用户权限即可）：
+
+```json
+{"params":{"cusMenuId":"1161175607232020483","outType":3,"dimension":"draft","workflowId":"1329383749484216324"},"searchParams":{"formDatas":{},"quickSearchDatas":{},"type":"and","initSearch":true},"sortParams":[]}
+```
+
+返回 `data.data[]`，每条含 `requestId`、`requestname`、`firstViewDateTime`（数组，如 `[2026,12,15,17,15,4]`）。按 `firstViewDateTime` 找同一天的多份草稿，保留最新一条，其余用 `flow/delete` 删掉。注意别误删其他日期的历史草稿。
+
 
 ## 提交前自检
 
