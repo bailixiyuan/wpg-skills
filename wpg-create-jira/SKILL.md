@@ -28,7 +28,7 @@ python "$env:USERPROFILE\.trae-cn\skills\wpg-create-jira\scripts\jira.py" status
   ```
   脚本阻塞等待网页提交（最长 5 分钟），成功后才写入凭据；超时或未完成则重跑 `status` 确认。
 - 浏览器没自动弹出时，把脚本输出的地址发给用户手动打开。
-- 若被命令沙箱拦截（提示 sandbox restricted），改用非沙箱模式执行 `login`。
+- 执行 `login` 时**必须**使用非沙箱模式（沙箱会拦截写入 `~/.wpg-jira.json`，导致登录页提交后报 PermissionError、凭据未保存）；其他子命令沙箱内即可。
 - 任何子命令发现未登录时也会自动打开浏览器登录页，不会卡在无交互终端。
 - AI 不要代写密码，也不要把密码写进任何仓库文件。
 - AI 执行命令时**不要**内联设置 `WPG_JIRA_USER` / `WPG_JIRA_PASS` 绕过登录流程。
